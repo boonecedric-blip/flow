@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlowLens — Process Intelligence</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; background: #0A0A0F; color: #E8E4DC; font-family: 'DM Mono', 'Fira Code', monospace; display: flex; flex-direction: column; }
+  header { border-bottom: 1px solid #1E1E2E; padding: 20px 32px; display: flex; align-items: center; justify-content: space-between; background: #0D0D15; flex-wrap: wrap; gap: 12px; }
+  .logo { display: flex; align-items: center; gap: 16px; }
+  .logo-icon { width: 36px; height: 36px; background: linear-gradient(135deg, #00D4AA, #0066FF); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .logo-name { font-size: 15px; font-weight: 700; letter-spacing: 0.08em; }
+  .logo-name span { color: #00D4AA; }
+  .logo-sub { font-size: 10px; color: #444; letter-spacing: 0.12em; }
+  .phases { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .phase-badge { font-size: 9px; letter-spacing: 0.1em; padding: 4px 10px; border: 1px solid #1a1a2a; border-radius: 4px; color: #333; transition: all 0.3s; }
+  .phase-badge.active { color: #E8E4DC; border-color: #333; }
+  .phase-badge.done { color: #00D4AA; border-color: #00D4AA33; }
+  .phase-divider { width: 24px; height: 1px; background: #1E1E2E; }
+  .phase-divider.done { background: #00D4AA44; }
+  #resetBtn { background: none; border: 1px solid #1E1E2E; color: #555; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 11px; letter-spacing: 0.1em; font-family: inherit; }
+  main { flex: 1; display: flex; overflow: hidden; }
+  #leftPanel { display: flex; flex-direction: column; transition: all 0.4s ease; }
+  #leftPanel.narrow { width: 380px; border-right: 1px solid #1E1E2E; }
+  #leftPanel.wide { width: 100%; max-width: 720px; margin: 0 auto; }
+  #describeView { padding: 40px; display: flex; flex-direction: column; gap: 24px; flex: 1; }
+  #describeView h1 { font-size: 22px; font-weight: 700; color: #E8E4DC; }
+  #describeView p { font-size: 12px; color: #555; line-height: 1.7; letter-spacing: 0.05em; }
+  .textarea-wrap { background: #0D0D15; border: 1px solid #1E1E2E; border-radius: 12px; padding: 4px; }
+  #flowText { width: 100%; min-height: 280px; background: transparent; border: none; color: #C8C4BC; font-size: 13px; line-height: 1.8; padding: 20px; resize: vertical; outline: none; font-family: inherit; }
+  #flowText::placeholder { color: #2A2A3A; }
+  .btn-row { display: flex; gap: 12px; align-items: center; }
+  #startBtn { background: #1E1E2E; color: #333; border: none; padding: 14px 32px; border-radius: 8px; cursor: default; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; font-family: inherit; transition: all 0.2s; }
+  #startBtn.active { background: linear-gradient(135deg, #00D4AA, #0066FF); color: #0A0A0F; cursor: pointer; }
+  #stepCount { font-size: 11px; color: #333; }
+  #chatView { display: none; flex-direction: column; height: 100%; }
+  .chat-header { padding: 16px 20px; border-bottom: 1px solid #1E1E2E; font-size: 11px; color: #555; letter-spacing: 0.1em; }
+  #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { display: flex; }
+  .msg.user { justify-content: flex-end; }
+  .msg-bubble { max-width: 88%; padding: 10px 14px; font-size: 12px; line-height: 1.7; }
+  .msg.user .msg-bubble { background: #00D4AA18; border: 1px solid #00D4AA33; border-radius: 12px 12px 2px 12px; color: #C8C4BC; }
+  .msg.ai .msg-bubble { background: #1A1A2A; border: 1px solid #252535; border-radius: 12px 12px 12px 2px; color: #C8C4BC; }
+  .msg.done .msg-bubble { color: #00D4AA; }
+  .msg.error .msg-bubble { color: #FF6B6B; }
+  .typing { display: flex; gap: 6px; padding: 8px 0; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: #00D4AA; animation: pulse 1.2s ease-in-out infinite; }
+  .dot:nth-child(2) { animation-delay: 0.2s; }
+  .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes pulse { 0%,100%{opacity:.2;transform:scale(.8)} 50%{opacity:1;transform:scale(1)} }
+  .chat-input-row { padding: 16px; border-top: 1px solid #1E1E2E; display: flex; gap: 8px; align-items: flex-end; }
+  #chatInput { flex: 1; background: #0D0D15; border: 1px solid #1E1E2E; border-radius: 8px; color: #C8C4BC; padding: 10px 14px; font-size: 12px; line-height: 1.6; resize: none; outline: none; font-family: inherit; min-height: 42px; max-height: 100px; }
+  #chatInput::placeholder { color: #2A2A3A; }
+  #sendBtn { background: #1E1E2E; color: #333; border: none; border-radius: 8px; width: 42px; height: 42px; cursor: default; font-size: 16px; font-family: inherit; flex-shrink: 0; }
+  #sendBtn.active { background: #00D4AA; color: #0A0A0F; cursor: pointer; }
+  #skipBtn { background: none; border: 1px solid #1E1E2E; color: #555; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 10px; letter-spacing: 0.1em; font-family: inherit; width: calc(100% - 32px); margin: 0 16px 16px; display: none; }
+  #rightPanel { flex: 1; overflow-y: auto; padding: 32px; display: none; flex-direction: column; gap: 28px; }
+  .score-row { display: flex; gap: 16px; align-items: flex-start; }
+  .score-box { background: #0D0D15; border: 1px solid #1E1E2E; border-radius: 12px; padding: 16px 24px; text-align: center; flex-shrink: 0; }
+  .score-num { font-size: 36px; font-weight: 700; }
+  .score-label { font-size: 9px; color: #444; letter-spacing: 0.12em; }
+  .section-label { font-size: 11px; color: #444; letter-spacing: 0.12em; margin-bottom: 16px; }
+  .insights { display: flex; gap: 12px; flex-wrap: wrap; }
+  .insight-card { border-radius: 8px; padding: 10px 16px; flex: 1 1 180px; }
+  .insight-count { font-size: 22px; font-weight: 700; }
+  .insight-type { font-size: 11px; margin-bottom: 4px; letter-spacing: 0.06em; }
+  .insight-text { font-size: 11px; color: #888; line-height: 1.5; }
+  .steps-list { display: flex; flex-direction: column; }
+  .step-row { display: flex; gap: 0; }
+  .step-icon-col { display: flex; flex-direction: column; align-items: center; width: 48px; flex-shrink: 0; }
+  .step-node { width: 36px; height: 36px; border-radius: 50%; background: #0D0D15; border: 2px solid #252535; display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; transition: all 0.2s; flex-shrink: 0; }
+  .step-line { width: 2px; flex: 1; min-height: 20px; background: linear-gradient(to bottom, #252535, #1A1A2A); margin: 2px 0; }
+  .step-content { flex: 1; padding-bottom: 8px; padding-left: 12px; }
+  .step-card { border: 1px solid transparent; border-radius: 8px; padding: 10px 14px; cursor: pointer; transition: all 0.2s; }
+  .step-top { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .step-num { font-size: 10px; color: #444; }
+  .step-name { font-size: 13px; color: #E8E4DC; font-weight: 600; }
+  .step-tags { display: flex; gap: 4px; margin-left: auto; }
+  .tag { font-size: 9px; padding: 2px 7px; border-radius: 20px; letter-spacing: 0.08em; border: 1px solid; }
+  .step-dur { font-size: 10px; color: #555; }
+  .step-detail { margin-top: 8px; padding-top: 8px; border-top: 1px solid #1E1E2E; display: none; }
+  .step-desc { font-size: 11px; color: #888; margin-bottom: 6px; line-height: 1.6; }
+  .suggestion-box { background: #00D4AA0A; border: 1px solid #00D4AA22; border-radius: 6px; padding: 8px 12px; }
+  .suggestion-label { font-size: 9px; color: #00D4AA; letter-spacing: 0.1em; margin-bottom: 4px; }
+  .suggestion-text { font-size: 11px; color: #C8C4BC; line-height: 1.6; }
+  .auto-list { display: flex; flex-direction: column; gap: 10px; }
+  .auto-card { background: #0D0D15; border: 1px solid #1E1E2E; border-radius: 10px; padding: 14px 18px; display: flex; gap: 16px; align-items: flex-start; }
+  .auto-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+  .auto-title { font-size: 13px; font-weight: 600; color: #E8E4DC; margin-bottom: 4px; }
+  .auto-desc { font-size: 11px; color: #888; line-height: 1.6; margin-bottom: 8px; }
+  .auto-badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { font-size: 10px; padding: 3px 8px; border-radius: 4px; border: 1px solid; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #252535; border-radius: 2px; }
+  .api-key-banner { background: #FF4D4D18; border: 1px solid #FF4D4D44; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 11px; color: #FF6B6B; line-height: 1.6; display: none; }
+  .api-key-input-row { display: flex; gap: 8px; margin-top: 8px; }
+  .api-key-input-row input { flex: 1; background: #0D0D15; border: 1px solid #FF4D4D44; border-radius: 6px; color: #C8C4BC; padding: 8px 12px; font-size: 11px; outline: none; font-family: inherit; }
+  .api-key-input-row button { background: #FF4D4D; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 10px; font-family: inherit; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    <div>
+      <div class="logo-name">FLOW<span>LENS</span></div>
+      <div class="logo-sub">PROCESS INTELLIGENCE</div>
+    </div>
+  </div>
+  <div class="phases">
+    <div class="phase-badge active" id="ph1">01 BESCHRIJF</div>
+    <div class="phase-divider" id="div1"></div>
+    <div class="phase-badge" id="ph2">02 VRAGEN</div>
+    <div class="phase-divider" id="div2"></div>
+    <div class="phase-badge" id="ph3">03 ANALYSE</div>
+  </div>
+  <button id="resetBtn">RESET</button>
+</header>
+
+<main>
+  <div id="leftPanel" class="wide">
+    <!-- Describe view -->
+    <div id="describeView">
+      <div>
+        <h1>Beschrijf je bedrijfsproces</h1>
+        <p>Beschrijf stap voor stap wat er gebeurt — van het begin tot het einde.<br>Hoe meer detail, hoe scherper de analyse.</p>
+      </div>
+      <div id="apiBanner" class="api-key-banner">
+        ⚠ Voer je Anthropic API key in om de tool te gebruiken. Deze wordt alleen lokaal in je browser opgeslagen.
+        <div class="api-key-input-row">
+          <input type="password" id="apiKeyInput" placeholder="sk-ant-..." />
+          <button onclick="saveApiKey()">OPSLAAN</button>
+        </div>
+      </div>
+      <div class="textarea-wrap">
+        <textarea id="flowText" placeholder="Voorbeeld:&#10;&#10;1. Klant stuurt e-mail met bestelling&#10;2. Ik open de mail en kopieer de gegevens naar Excel&#10;3. Ik check de voorraad in ons systeem&#10;4. Ik stuur handmatig een bevestiging terug&#10;5. Ik maak een factuur aan in Word&#10;6. Ik stuur de factuur per mail&#10;..."></textarea>
+      </div>
+      <div class="btn-row">
+        <button id="startBtn" onclick="startAnalysis()">ANALYSEER PROCES →</button>
+        <span id="stepCount"></span>
+      </div>
+    </div>
+
+    <!-- Chat view -->
+    <div id="chatView">
+      <div class="chat-header" id="chatHeader">● VERDIEPINGSVRAGEN</div>
+      <div id="messages"></div>
+      <div class="typing" id="typingIndicator" style="display:none; padding: 8px 20px;">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      </div>
+      <button id="skipBtn" onclick="skipToAnalysis()">SNEL ANALYSEREN — SLA VRAGEN OVER</button>
+      <div class="chat-input-row">
+        <textarea id="chatInput" placeholder="Typ je antwoord..." rows="1" onkeydown="handleKey(event)"></textarea>
+        <button id="sendBtn" onclick="sendMessage()">→</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rightPanel"></div>
+</main>
+
+<script>
+const TAG_COLORS = {
+  repetitief: { bg: '#FF4D4D22', border: '#FF4D4D', text: '#FF6B6B' },
+  automatiseerbaar: { bg: '#00D4AA22', border: '#00D4AA', text: '#00D4AA' },
+  optimaliseerbaar: { bg: '#FFB30022', border: '#FFB300', text: '#FFB300' },
+  bottleneck: { bg: '#FF6B2B22', border: '#FF6B2B', text: '#FF6B2B' },
+  ok: { bg: '#FFFFFF11', border: '#FFFFFF33', text: '#888' }
+};
+const STEP_ICONS = { manual:'✋', decision:'◈', tool:'⚙', communication:'✉', wait:'⏳', data:'⬡' };
+
+let phase = 'describe';
+let flowText = '';
+let messages = [];
+let analysisData = null;
+let userAnswers = 0;
+let loading = false;
+let apiKey = localStorage.getItem('fl_apikey') || '';
+
+function saveApiKey() {
+  apiKey = document.getElementById('apiKeyInput').value.trim();
+  if (apiKey) {
+    localStorage.setItem('fl_apikey', apiKey);
+    document.getElementById('apiBanner').style.display = 'none';
+    document.getElementById('startBtn').className = document.getElementById('flowText').value.trim() ? 'active' : '';
+  }
+}
+
+function checkApiKey() {
+  if (!apiKey) {
+    document.getElementById('apiBanner').style.display = 'block';
+    return false;
+  }
+  return true;
+}
+
+document.getElementById('flowText').addEventListener('input', function() {
+  const v = this.value.trim();
+  const lines = v.split('\n').filter(l => l.trim()).length;
+  document.getElementById('stepCount').textContent = v ? lines + ' stappen herkend' : '';
+  document.getElementById('startBtn').className = (v && apiKey) ? 'active' : '';
+});
+
+document.getElementById('chatInput').addEventListener('input', function() {
+  document.getElementById('sendBtn').className = this.value.trim() ? 'active' : '';
+});
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+async function callClaude(system, msgs) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01'
+    },
+    body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 2000, system, messages: msgs })
+  });
+  if (!res.ok) throw new Error('API error ' + res.status);
+  const d = await res.json();
+  return d.content?.[0]?.text || '';
+}
+
+function setPhase(p) {
+  phase = p;
+  const badges = ['ph1','ph2','ph3'];
+  const divs = ['div1','div2'];
+  const phaseMap = { describe: 0, questions: 1, visual: 2 };
+  const idx = phaseMap[p] ?? 0;
+  badges.forEach((id, i) => {
+    const el = document.getElementById(id);
+    el.className = 'phase-badge' + (i < idx ? ' done' : i === idx ? ' active' : '');
+    if (i < idx) el.textContent = '✓ ' + el.textContent.replace('✓ ','');
+  });
+  divs.forEach((id, i) => {
+    document.getElementById(id).className = 'phase-divider' + (i < idx ? ' done' : '');
+  });
+}
+
+function addMessage(role, content, type) {
+  messages.push({ role, content, type });
+  const container = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg ' + (role === 'user' ? 'user' : (type || 'ai'));
+  div.innerHTML = '<div class="msg-bubble">' + escHtml(content) + '</div>';
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function setLoading(v) {
+  loading = v;
+  document.getElementById('typingIndicator').style.display = v ? 'flex' : 'none';
+}
+
+async function startAnalysis() {
+  if (!checkApiKey()) return;
+  flowText = document.getElementById('flowText').value.trim();
+  if (!flowText || loading) return;
+  setLoading(true);
+
+  document.getElementById('describeView').style.display = 'none';
+  document.getElementById('chatView').style.display = 'flex';
+  document.getElementById('skipBtn').style.display = 'none';
+  setPhase('questions');
+
+  try {
+    const q = await callClaude(
+      'Je bent een bedrijfsprocesanalist. Stel één gerichte vraag om het proces beter te begrijpen. Focus op: wie voert stappen uit, welke tools worden gebruikt, hoe lang duren stappen, wat gaat er vaak mis. ÉÉN vraag, max 2 zinnen. Reageer in het Nederlands.',
+      [{ role: 'user', content: 'Mijn proces: ' + flowText }]
+    );
+    addMessage('assistant', q, 'ai');
+    document.getElementById('skipBtn').style.display = 'block';
+  } catch(e) {
+    addMessage('assistant', 'API fout: ' + e.message + '. Controleer je API key.', 'error');
+  }
+  setLoading(false);
+}
+
+async function sendMessage() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text || loading) return;
+  input.value = '';
+  document.getElementById('sendBtn').className = '';
+  addMessage('user', text, '');
+  userAnswers++;
+  setLoading(true);
+
+  const history = messages.map(m => ({ role: m.role, content: m.content }));
+
+  if (phase === 'visual') {
+    try {
+      const ans = await callClaude(
+        'Je bent een bedrijfsprocesoptimalisator. Beantwoord de vraag op basis van het geanalyseerde proces. Wees concreet en praktisch. Reageer in het Nederlands.',
+        [
+          { role: 'user', content: 'Proces: ' + flowText + '\nAnalyse: ' + JSON.stringify(analysisData) },
+          { role: 'assistant', content: 'Ik heb het proces geanalyseerd.' },
+          { role: 'user', content: text }
+        ]
+      );
+      addMessage('assistant', ans, 'ai');
+    } catch(e) { addMessage('assistant', 'Fout: ' + e.message, 'error'); }
+    setLoading(false);
+    return;
+  }
+
+  if (userAnswers >= 3) {
+    await generateAnalysis(history);
+  } else {
+    try {
+      const q = await callClaude(
+        'Je bent een bedrijfsprocesanalist. Stel nog één gerichte vervolgvraag. Focus op pijnpunten, herhalingen, of handmatig werk. ÉÉN vraag, max 2 zinnen. Reageer in het Nederlands.',
+        [{ role: 'user', content: 'Origineel proces: ' + flowText }, ...history]
+      );
+      addMessage('assistant', q, 'ai');
+    } catch(e) { addMessage('assistant', 'Fout: ' + e.message, 'error'); }
+    setLoading(false);
+  }
+}
+
+async function skipToAnalysis() {
+  document.getElementById('skipBtn').style.display = 'none';
+  setLoading(true);
+  const history = messages.map(m => ({ role: m.role, content: m.content }));
+  await generateAnalysis(history);
+}
+
+async function generateAnalysis(history) {
+  const context = 'Origineel proces: ' + flowText + '\n\nGesprek:\n' + history.map(m => m.role + ': ' + m.content).join('\n');
+  try {
+    const raw = await callClaude(
+      `Je bent een senior bedrijfsprocesoptimalisator. Analyseer het beschreven proces en geef ALLEEN geldig JSON terug zonder markdown of backticks:
+{"title":"...","summary":"...","score":42,"steps":[{"id":1,"name":"...","description":"...","type":"manual|decision|tool|communication|wait|data","duration":"~30 min","tags":["repetitief","automatiseerbaar","optimaliseerbaar","bottleneck","ok"],"suggestion":"..."}],"insights":[{"type":"repetitief","count":3,"text":"..."}],"automations":[{"title":"...","description":"...","tool":"Make/Zapier/n8n","impact":"hoog|medium|laag","effort":"laag|medium|hoog"}],"timeSaving":"..."}
+Wees specifiek en praktisch. Score is efficiëntiescore 0-100.`,
+      [{ role: 'user', content: context }]
+    );
+    const cleaned = raw.replace(/```json|```/g, '').trim();
+    analysisData = JSON.parse(cleaned);
+    addMessage('assistant', '✓ Analyse klaar! ' + analysisData.steps.length + ' stappen, ' + analysisData.automations.length + ' automatiseringsmogelijkheden gevonden.', 'done');
+    renderAnalysis();
+    setPhase('visual');
+    document.getElementById('chatHeader').textContent = '● STEL EEN VRAAG';
+  } catch(e) {
+    addMessage('assistant', 'Analysefout: ' + e.message, 'error');
+  }
+  setLoading(false);
+}
+
+function renderAnalysis() {
+  const panel = document.getElementById('rightPanel');
+  panel.style.display = 'flex';
+  document.getElementById('leftPanel').className = 'narrow';
+
+  const scoreColor = analysisData.score > 70 ? '#00D4AA' : analysisData.score > 40 ? '#FFB300' : '#FF6B6B';
+
+  let insightsHtml = analysisData.insights.map(ins => {
+    const c = TAG_COLORS[ins.type] || TAG_COLORS.ok;
+    return `<div class="insight-card" style="background:${c.bg};border:1px solid ${c.border}">
+      <div class="insight-count" style="color:${c.text}">${ins.count}</div>
+      <div class="insight-type" style="color:${c.text}">${ins.type.toUpperCase()}</div>
+      <div class="insight-text">${escHtml(ins.text)}</div>
+    </div>`;
+  }).join('');
+  if (analysisData.timeSaving) {
+    insightsHtml += `<div class="insight-card" style="background:#00D4AA0A;border:1px solid #00D4AA22">
+      <div style="font-size:13px;font-weight:700;color:#00D4AA">⏱ Tijdsbesparing</div>
+      <div class="insight-text" style="margin-top:4px">${escHtml(analysisData.timeSaving)}</div>
+    </div>`;
+  }
+
+  let stepsHtml = analysisData.steps.map((step, i) => {
+    const isLast = i === analysisData.steps.length - 1;
+    const mainTag = step.tags?.[0] || 'ok';
+    const c = TAG_COLORS[mainTag] || TAG_COLORS.ok;
+    const tags = (step.tags || []).map(t => {
+      const tc = TAG_COLORS[t] || TAG_COLORS.ok;
+      return `<span class="tag" style="background:${tc.bg};border-color:${tc.border};color:${tc.text}">${t}</span>`;
+    }).join('');
+    return `<div class="step-row">
+      <div class="step-icon-col">
+        <div class="step-node" id="snode${step.id}" onclick="toggleStep(${step.id})" style="border-color:#252535">
+          ${STEP_ICONS[step.type] || '●'}
+        </div>
+        ${!isLast ? '<div class="step-line"></div>' : ''}
+      </div>
+      <div class="step-content">
+        <div class="step-card" id="scard${step.id}" onclick="toggleStep(${step.id})">
+          <div class="step-top">
+            <span class="step-num">#${String(i+1).padStart(2,'0')}</span>
+            <span class="step-name">${escHtml(step.name)}</span>
+            <div class="step-tags">${tags}</div>
+          </div>
+          ${step.duration ? `<div class="step-dur">⏱ ${step.duration}</div>` : ''}
+          <div class="step-detail" id="sdetail${step.id}">
+            <div class="step-desc">${escHtml(step.description)}</div>
+            ${step.suggestion ? `<div class="suggestion-box">
+              <div class="suggestion-label">⚡ AANBEVELING</div>
+              <div class="suggestion-text">${escHtml(step.suggestion)}</div>
+            </div>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  let autosHtml = (analysisData.automations || []).map(auto => {
+    const iconBg = auto.impact === 'hoog' ? '#00D4AA22' : auto.impact === 'medium' ? '#FFB30022' : '#1E1E2E';
+    const iconBorder = auto.impact === 'hoog' ? '#00D4AA44' : auto.impact === 'medium' ? '#FFB30044' : '#252535';
+    return `<div class="auto-card">
+      <div class="auto-icon" style="background:${iconBg};border:1px solid ${iconBorder}">⚙</div>
+      <div style="flex:1">
+        <div class="auto-title">${escHtml(auto.title)}</div>
+        <div class="auto-desc">${escHtml(auto.description)}</div>
+        <div class="auto-badges">
+          ${auto.tool ? `<span class="badge" style="background:#0066FF15;border-color:#0066FF33;color:#4499FF">${escHtml(auto.tool)}</span>` : ''}
+          <span class="badge" style="background:${auto.impact==='hoog'?'#00D4AA15':'#1E1E2E'};border-color:${auto.impact==='hoog'?'#00D4AA33':'#252535'};color:${auto.impact==='hoog'?'#00D4AA':'#666'}">impact: ${auto.impact}</span>
+          <span class="badge" style="background:${auto.effort==='laag'?'#00D4AA15':'#FFB30015'};border-color:${auto.effort==='laag'?'#00D4AA33':'#FFB30033'};color:${auto.effort==='laag'?'#00D4AA':'#FFB300'}">inspanning: ${auto.effort}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  panel.innerHTML = `
+    <div class="score-row">
+      <div style="flex:1">
+        <div style="font-size:20px;font-weight:700;color:#E8E4DC;margin-bottom:4px">${escHtml(analysisData.title)}</div>
+        <div style="font-size:12px;color:#666;line-height:1.7;max-width:500px">${escHtml(analysisData.summary)}</div>
+      </div>
+      <div class="score-box">
+        <div class="score-num" style="color:${scoreColor}">${analysisData.score}</div>
+        <div class="score-label">EFFICIËNTIESCORE</div>
+      </div>
+    </div>
+    <div><div class="section-label">INZICHTEN</div><div class="insights">${insightsHtml}</div></div>
+    <div><div class="section-label">PROCESVISUALISATIE</div><div class="steps-list">${stepsHtml}</div></div>
+    ${autosHtml ? `<div><div class="section-label">AUTOMATISERINGSMOGELIJKHEDEN</div><div class="auto-list">${autosHtml}</div></div>` : ''}
+  `;
+}
+
+function toggleStep(id) {
+  const detail = document.getElementById('sdetail' + id);
+  const card = document.getElementById('scard' + id);
+  const node = document.getElementById('snode' + id);
+  const step = analysisData.steps.find(s => s.id === id);
+  const c = TAG_COLORS[step?.tags?.[0] || 'ok'] || TAG_COLORS.ok;
+  const open = detail.style.display === 'block';
+  detail.style.display = open ? 'none' : 'block';
+  card.style.background = open ? 'transparent' : '#0D0D15';
+  card.style.borderColor = open ? 'transparent' : c.border;
+  node.style.borderColor = open ? '#252535' : c.border;
+  node.style.background = open ? '#0D0D15' : c.bg;
+}
+
+document.getElementById('resetBtn').onclick = function() {
+  phase = 'describe'; messages = []; analysisData = null; userAnswers = 0; loading = false;
+  document.getElementById('flowText').value = '';
+  document.getElementById('stepCount').textContent = '';
+  document.getElementById('startBtn').className = '';
+  document.getElementById('describeView').style.display = 'flex';
+  document.getElementById('chatView').style.display = 'none';
+  document.getElementById('rightPanel').style.display = 'none';
+  document.getElementById('rightPanel').innerHTML = '';
+  document.getElementById('messages').innerHTML = '';
+  document.getElementById('leftPanel').className = 'wide';
+  document.getElementById('skipBtn').style.display = 'none';
+  setPhase('describe');
+};
+
+// Check API key on load
+if (!apiKey) { document.getElementById('apiBanner').style.display = 'block'; }
+else { document.getElementById('startBtn').className = ''; }
+</script>
+</body>
+</html>
